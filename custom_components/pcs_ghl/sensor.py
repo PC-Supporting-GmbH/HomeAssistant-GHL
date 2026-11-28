@@ -6,6 +6,7 @@ from __future__ import annotations
 from .functions import GHLIdentityMixin, device_identifier, device_info
 
 from datetime import datetime, timezone
+import math
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -211,6 +212,14 @@ async def async_setup_entry(
 
             entities.append(
                 GHLDoserFillLevelSensor(
+                    coordinator=coordinator,
+                    entry=entry,
+                    resource=resource,
+                )
+            )
+
+            entities.append(
+                GHLDoserFillLevelPercentageSensor(
                     coordinator=coordinator,
                     entry=entry,
                     resource=resource,
@@ -815,6 +824,85 @@ class GHLDoserFillLevelSensor(GHLIdentityMixin,
             and key in self.coordinator.data
             and self.coordinator.data[key] is not None
         )
+
+
+class GHLDoserFillLevelPercentageSensor(GHLIdentityMixin, 
+    GHLDescriptionNameMixin,
+    CoordinatorEntity[GHLDataUpdateCoordinator],
+    SensorEntity,
+):
+    """Representation of a GHL dosing pump fill level."""
+
+    _attr_extra_state_attributes = {
+        ATTR_GHL_RESOURCE_TYPE: "doser",
+        ATTR_GHL_FEATURE_TYPE: "fill_level_%",
+    }
+
+    _description_platform = 'sensor'
+    _description_name_keys = ('doser_filllevel_percentage_default', 'doser_filllevel_percentage')
+
+    _attr_has_entity_name = True
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_suggested_display_precision = 0
+
+    def __init__(
+        self,
+        coordinator: GHLDataUpdateCoordinator,
+        entry: ConfigEntry,
+        resource: GHLDiscoveredResource,
+    ) -> None:
+        """Initialize the GHL dosing pump fill level sensor."""
+
+        super().__init__(coordinator)
+
+        self._entry = entry
+        self._resource = resource
+
+        self._attr_unique_id = (
+            f"{device_identifier(entry)}_doser_"
+            f"{resource.index}_filllevel_percentage"
+        )
+
+        self._attr_device_info = device_info(entry)
+
+        if resource.description is not None:
+            self._attr_translation_key = "doser_filllevel_percentage"
+            self._attr_translation_placeholders = {
+                "name": resource.description,
+            }
+
+        else:
+            self._attr_translation_key = "doser_filllevel_percentage_default"
+            self._attr_translation_placeholders = {
+                "index": str(resource.index + 1),
+            }
+
+    @property
+    def native_value(self):
+        """Return the fill level as a percentage of the cached capacity."""
+
+        filllevel = self.coordinator.data.get(
+            doser_filllevel_key(self._resource.index)
+        )
+        capacity = self.coordinator.data.get(
+            doser_capacity_key(self._resource.index)
+        )
+        if (
+            not isinstance(filllevel, (int, float))
+            or not isinstance(capacity, (int, float))
+            or not math.isfinite(filllevel)
+            or not math.isfinite(capacity)
+            or filllevel < 0
+            or capacity <= 0
+        ):
+            return None
+        return filllevel / capacity * 100
+
+    @property
+    def available(self) -> bool:
+        """Return whether both source values allow a percentage calculation."""
+
+        return super().available and self.native_value is not None
 
 
 class GHLDoserCapacitySensor(GHLIdentityMixin, 

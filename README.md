@@ -268,7 +268,7 @@ The following combinations are used. The entities available in your installation
 | Switch channel electric currents | `switch_channel` | `electric_current` |
 | Illumination channel brightness values | `illumination` | `channel_brightness` |
 | Master brightness values – displays and controls | `illumination` | `master_brightness` |
-| Doser fill levels | `doser` | `fill_level` |
+| Doser fill levels | `doser` | `fill_level`<br>`fill_level_%` |
 | Doser capacities | `doser` | `capacity` |
 | Flow measurements | `flow_sensor` | `value` |
 | Level sensor states | `level_sensor` | `state` |

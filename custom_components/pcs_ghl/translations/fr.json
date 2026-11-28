@@ -232,6 +232,12 @@
       "doser_filllevel_default": {
         "name": "Niveau de remplissage de la pompe doseuse {index}"
       },
+      "doser_filllevel_percentage": {
+        "name": "Niveau de remplissage de {name} (%)"
+      },
+      "doser_filllevel_percentage_default": {
+        "name": "Niveau de remplissage de la pompe doseuse {index} (%)"
+      },
       "doser_capacity": {
         "name": "Capacité de {name}"
       },

@@ -269,7 +269,7 @@ Les combinaisons suivantes sont utilisées. Les entités disponibles dépendent 
 | Courants électriques des canaux de commutation | `switch_channel` | `electric_current` |
 | Luminosités des canaux d’éclairage | `illumination` | `channel_brightness` |
 | Luminosités générales – affichages et commandes | `illumination` | `master_brightness` |
-| Niveaux de remplissage des pompes doseuses | `doser` | `fill_level` |
+| Niveaux de remplissage des pompes doseuses | `doser` | `fill_level`<br>`fill_level_%` |
 | Capacités des pompes doseuses | `doser` | `capacity` |
 | Mesures de débit | `flow_sensor` | `value` |
 | États des capteurs de niveau | `level_sensor` | `state` |

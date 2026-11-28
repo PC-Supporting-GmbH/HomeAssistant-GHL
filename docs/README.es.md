@@ -269,7 +269,7 @@ Se utilizan las siguientes combinaciones. Las entidades disponibles dependen del
 | Corrientes eléctricas de los canales de conmutación | `switch_channel` | `electric_current` |
 | Valores de brillo de los canales de iluminación | `illumination` | `channel_brightness` |
 | Valores de brillo general – indicadores y controles | `illumination` | `master_brightness` |
-| Niveles de llenado de las bombas dosificadoras | `doser` | `fill_level` |
+| Niveles de llenado de las bombas dosificadoras | `doser` | `fill_level`<br>`fill_level_%` |
 | Capacidades de las bombas dosificadoras | `doser` | `capacity` |
 | Mediciones de caudal | `flow_sensor` | `value` |
 | Estados de los sensores de nivel | `level_sensor` | `state` |

@@ -232,6 +232,12 @@
       "doser_filllevel_default": {
         "name": "Dosing Pump {index} Fill Level"
       },
+      "doser_filllevel_percentage": {
+        "name": "{name} Fill Level (%)"
+      },
+      "doser_filllevel_percentage_default": {
+        "name": "Dosing Pump {index} Fill Level (%)"
+      },
       "doser_capacity": {
         "name": "{name} Capacity"
       },

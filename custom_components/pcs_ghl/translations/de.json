@@ -232,6 +232,12 @@
       "doser_filllevel_default": {
         "name": "Dosierpumpe {index} Füllmenge"
       },
+      "doser_filllevel_percentage": {
+        "name": "{name} Füllmenge (%)"
+      },
+      "doser_filllevel_percentage_default": {
+        "name": "Dosierpumpe {index} Füllmenge (%)"
+      },
       "doser_capacity": {
         "name": "{name} Kapazität"
       },

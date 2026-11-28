@@ -269,7 +269,7 @@ Die folgenden Kombinationen werden verwendet. Welche Entitäten bei dir vorhande
 | Schaltkanal-Stromaufnahmen | `switch_channel` | `electric_current` |
 | Beleuchtungskanal-Helligkeiten | `illumination` | `channel_brightness` |
 | Gesamthelligkeiten – Anzeigen und Eingaben | `illumination` | `master_brightness` |
-| Dosierpumpen-Füllstände | `doser` | `fill_level` |
+| Dosierpumpen-Füllstände | `doser` | `fill_level`<br>`fill_level_%` |
 | Dosierpumpen-Kapazitäten | `doser` | `capacity` |
 | Durchflussmessungen | `flow_sensor` | `value` |
 | Niveausensor-Zustände | `level_sensor` | `state` |

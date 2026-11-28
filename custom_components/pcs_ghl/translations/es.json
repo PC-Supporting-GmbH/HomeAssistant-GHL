@@ -232,6 +232,12 @@
       "doser_filllevel_default": {
         "name": "Nivel de llenado de la bomba dosificadora {index}"
       },
+      "doser_filllevel_percentage": {
+        "name": "Nivel de llenado de {name} (%)"
+      },
+      "doser_filllevel_percentage_default": {
+        "name": "Nivel de llenado de la bomba dosificadora {index} (%)"
+      },
       "doser_capacity": {
         "name": "Capacidad de {name}"
       },

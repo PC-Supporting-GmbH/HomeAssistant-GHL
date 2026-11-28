@@ -870,6 +870,15 @@ class GHLDataUpdateCoordinator(
                     f"{resource.index}_capacity"
                 )
 
+                percentage_unique_id = (
+                    f"{device_identifier(self.entry)}_doser_"
+                    f"{resource.index}_filllevel_percentage"
+                )
+                percentage_enabled = self._entity_is_enabled(
+                    "sensor",
+                    percentage_unique_id,
+                )
+
                 filllevel_key = doser_filllevel_key(
                     resource.index
                 )
@@ -881,7 +890,7 @@ class GHLDataUpdateCoordinator(
                 if self._entity_is_enabled(
                     "sensor",
                     filllevel_unique_id,
-                ):
+                ) or percentage_enabled:
                     try:
                         filllevel = await self.api.async_get(
                             f"DOSER[{resource.index}]",
@@ -909,7 +918,7 @@ class GHLDataUpdateCoordinator(
                 if self._entity_is_enabled(
                     "sensor",
                     capacity_unique_id,
-                ):
+                ) or percentage_enabled:
                     try:
                         capacity = await self.api.async_get(
                             f"DOSER[{resource.index}]",
