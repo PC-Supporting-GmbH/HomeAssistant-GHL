@@ -395,6 +395,9 @@
       "lightscene_fadetime": {
         "name": "Lichtszene Überblendzeit (s)"
       },
+      "illumination_masterbrightness_fadetime": {
+        "name": "Gesamthelligkeit Überblendzeit (s)"
+      },
       "illumination_masterbrightness_value": {
         "name": "Gesamthelligkeit (%)"
       }

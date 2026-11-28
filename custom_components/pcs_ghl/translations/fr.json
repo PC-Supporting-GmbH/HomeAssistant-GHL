@@ -395,6 +395,9 @@
       "lightscene_fadetime": {
         "name": "Durée de transition de la scène lumineuse (s)"
       },
+      "illumination_masterbrightness_fadetime": {
+        "name": "Durée de transition de la luminosité générale (s)"
+      },
       "illumination_masterbrightness_value": {
         "name": "Luminosité générale (%)"
       }

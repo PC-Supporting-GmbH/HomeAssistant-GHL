@@ -169,6 +169,7 @@ async def async_setup_entry(
             "value": coordinator.data.get(
                 illumination_masterbrightness_key()
             ),
+            "fadetime": 0,
         },
     )
 
@@ -184,6 +185,12 @@ async def async_setup_entry(
     ]
 
     if masterbrightness_available:
+        entities.append(
+            GHLIlluminationMasterBrightnessFadeTimeNumber(
+                entry=entry,
+                masterbrightness_data=masterbrightness_data,
+            )
+        )
         entities.append(
             GHLIlluminationMasterBrightnessNumber(
                 entry=entry,
@@ -278,6 +285,9 @@ class GHLIlluminationMasterBrightnessNumber(GHLIdentityMixin,
             f"SET ILLUMINATION MASTERBRIGHTNESS "
             f"{int(value)}"
         )
+        fadetime = int(self._masterbrightness_data.get("fadetime", 0))
+        if fadetime > 0:
+            command += f", {fadetime}"
 
         try:
             reply = await self._api.async_command(
@@ -408,6 +418,83 @@ class GHLThunderstormDurationNumber(GHLIdentityMixin,
         """Set the thunderstorm duration used by the start button."""
 
         self._thunderstorm_data["duration"] = int(value)
+
+        self.async_write_ha_state()
+
+
+class GHLIlluminationMasterBrightnessFadeTimeNumber(GHLIdentityMixin, 
+    NumberEntity,
+    RestoreEntity,
+):
+    """Representation of the GHL master brightness fade time."""
+
+    _attr_extra_state_attributes = {
+        ATTR_GHL_RESOURCE_TYPE: "illumination",
+        ATTR_GHL_FEATURE_TYPE: "master_brightness",
+    }
+
+    _attr_has_entity_name = True
+    _attr_native_min_value = 0
+    _attr_native_max_value = 255
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+    _attr_mode = NumberMode.BOX
+    _attr_translation_key = "illumination_masterbrightness_fadetime"
+    _attr_icon = "mdi:clock-edit-outline"
+
+    def __init__(
+        self,
+        entry: ConfigEntry,
+        masterbrightness_data: dict,
+    ) -> None:
+        """Initialize the GHL master brightness fade time."""
+
+        self._entry = entry
+        self._masterbrightness_data = masterbrightness_data
+
+        self._attr_unique_id = (
+            f"{device_identifier(entry)}_illumination_"
+            f"masterbrightness_fadetime"
+        )
+
+        self._attr_device_info = device_info(entry)
+
+    @property
+    def native_value(self) -> float:
+        """Return the selected master brightness fade time."""
+
+        return float(
+            self._masterbrightness_data["fadetime"]
+        )
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the previous master brightness fade time."""
+
+        await super().async_added_to_hass()
+
+        last_state = await self.async_get_last_state()
+
+        if last_state is None:
+            return
+
+        try:
+            fadetime = int(float(last_state.state))
+
+        except (TypeError, ValueError):
+            return
+
+        if not 0 <= fadetime <= 255:
+            return
+
+        self._masterbrightness_data["fadetime"] = fadetime
+
+    async def async_set_native_value(
+        self,
+        value: float,
+    ) -> None:
+        """Set the fade time used by the next master brightness change."""
+
+        self._masterbrightness_data["fadetime"] = int(value)
 
         self.async_write_ha_state()
 
