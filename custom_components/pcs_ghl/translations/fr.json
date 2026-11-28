@@ -214,6 +214,9 @@
       "system_time_absolute": {
         "name": "Heure système absolue"
       },
+      "last_update_duration": {
+        "name": "Durée de la dernière actualisation"
+      },
       "last_update": {
         "name": "Dernière actualisation"
       },

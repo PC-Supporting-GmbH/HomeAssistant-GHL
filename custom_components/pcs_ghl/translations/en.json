@@ -214,6 +214,9 @@
       "system_time_absolute": {
         "name": "Absolute system time"
       },
+      "last_update_duration": {
+        "name": "Last update duration"
+      },
       "last_update": {
         "name": "Last update"
       },

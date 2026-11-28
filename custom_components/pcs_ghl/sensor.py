@@ -20,6 +20,7 @@ from homeassistant.const import (
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
     UnitOfTemperature,
+    UnitOfTime,
     UnitOfVolume,
     UnitOfVolumeFlowRate,
 )
@@ -322,6 +323,13 @@ async def async_setup_entry(
 
     entities.append(
         GHLLastUpdateSensor(
+            coordinator=coordinator,
+            entry=entry,
+        )
+    )
+
+    entities.append(
+        GHLLastUpdateDurationSensor(
             coordinator=coordinator,
             entry=entry,
         )
@@ -1652,3 +1660,38 @@ class GHLCurveUpdatesRemainingSensor(GHLIdentityMixin,
     def native_value(self) -> int:
         """Return the current countdown without additional device queries."""
         return self.coordinator.curve_updates_remaining
+
+
+class GHLLastUpdateDurationSensor(GHLIdentityMixin,
+    CoordinatorEntity[GHLDataUpdateCoordinator],
+    SensorEntity,
+):
+    """Show the duration of the last completed GHL update."""
+
+    _attr_extra_state_attributes = {
+        ATTR_GHL_RESOURCE_TYPE: "diagnostic",
+        ATTR_GHL_FEATURE_TYPE: "info",
+    }
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "last_update_duration"
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+    _attr_suggested_display_precision = 3
+
+    def __init__(
+        self,
+        coordinator: GHLDataUpdateCoordinator,
+        entry: ConfigEntry,
+    ) -> None:
+        """Initialize the update duration sensor."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{device_identifier(entry)}_last_update_duration"
+        self._attr_device_info = device_info(entry)
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the duration of the last completed update in seconds."""
+        return self.coordinator.data.get("last_update_duration")

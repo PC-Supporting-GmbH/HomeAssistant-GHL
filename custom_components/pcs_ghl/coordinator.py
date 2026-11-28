@@ -416,6 +416,8 @@ class GHLDataUpdateCoordinator(
     ) -> dict[int | str, float | str | bool | None]:
         """Fetch all GHL sensor values."""
 
+        update_started = perf_counter()
+
         sensor_types = self.entry.options.get(
             CONF_SENSOR_TYPES,
             {},
@@ -1251,6 +1253,8 @@ class GHLDataUpdateCoordinator(
             "GHL coordinator update completed: %s",
             data,
         )
+
+        data["last_update_duration"] = round(perf_counter() - update_started, 3)
 
         return data
 
