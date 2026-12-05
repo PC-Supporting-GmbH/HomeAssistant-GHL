@@ -228,7 +228,7 @@ jobs:
               raise SystemExit("Patch notes require an earlier published release in the same release series")
 
           body = previous["body"].replace("\r\n", "\n")
-          fixes_heading = re.search(r"^###\s+Fixes(?:\s+in\s+[^\n:]+)?\s*:?[ \t]*$", body, re.MULTILINE)
+          fixes_heading = re.search(r"^###\s+Fixes(?: and minor improvements)?(?:\s+in\s+[^\n:]+)?\s*:?[ \t]*$", body, re.MULTILINE)
           if fixes_heading is None:
               raise SystemExit("Previous release has no recognizable Fixes heading; notes were not overwritten")
           highlights = body[:fixes_heading.start()].rstrip()
@@ -249,7 +249,7 @@ jobs:
               text=True,
               encoding="utf-8",
           ).rstrip()
-          notes = f"{highlights}\n\n### Fixes in {version}\n\n{commits}\n"
+          notes = f"{highlights}\n\n### Fixes and minor improvements in {version}\n\n{commits}\n"
           Path("release-notes.md").write_text(notes, encoding="utf-8")
           PYNOTES
           else
@@ -261,7 +261,7 @@ jobs:
                 --invert-grep \
                 --grep='^Adapt manifest to Release Version$'
               echo ""
-              echo "### Fixes in $RELEASE_VERSION"
+              echo "### Fixes and minor improvements in $RELEASE_VERSION"
             } > release-notes.md
           fi
 
