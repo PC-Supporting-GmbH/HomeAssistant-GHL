@@ -13,6 +13,15 @@ from homeassistant.helpers.translation import async_get_translations
 from .const import CONF_DEVICE_IDENTIFIER, DESCRIPTION_TEXT_MAX_LENGTH, DOMAIN
 
 
+try:
+    from homeassistant.const import UnitOfRatio
+except ImportError:
+    # Home Assistant before 2026.7 used the legacy percentage unit.
+    from homeassistant.const import PERCENTAGE as UNIT_PERCENTAGE
+else:
+    UNIT_PERCENTAGE = UnitOfRatio.PERCENTAGE
+
+
 def has_control_characters(value: str) -> bool:
     """Return whether text contains Unicode control characters."""
 

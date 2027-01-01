@@ -22,7 +22,6 @@ from homeassistant.components.recorder.statistics import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
-    PERCENTAGE,
     UnitOfElectricPotential,
     UnitOfTemperature,
     UnitOfTime,
@@ -55,7 +54,7 @@ from .const import (
     _HISTORY_RESOURCE_TYPES,
     _SENSOR_ERROR_MASK,
 )
-from .functions import device_identifier
+from .functions import device_identifier, UNIT_PERCENTAGE
 from .discovery import GHLDiscoveredResource
 
 _LOGGER = logging.getLogger(__name__)
@@ -528,7 +527,7 @@ def _configured_measurement_unit(
         return "mg/l"
 
     if sensor_type == SENSOR_TYPE_HUMIDITY:
-        return PERCENTAGE
+        return UNIT_PERCENTAGE
 
     if sensor_type == SENSOR_TYPE_VOLTAGE:
         return UnitOfElectricPotential.VOLT

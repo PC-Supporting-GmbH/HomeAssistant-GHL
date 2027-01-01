@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from .functions import GHLIdentityMixin, device_identifier, device_info
+from .functions import GHLIdentityMixin, device_identifier, device_info, UNIT_PERCENTAGE
 
 from datetime import datetime, timezone
 import math
@@ -16,7 +16,6 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     EntityCategory,
-    PERCENTAGE,
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
     UnitOfTemperature,
@@ -537,7 +536,7 @@ class GHLSensor(GHLIdentityMixin,
 
         if self._sensor_type == SENSOR_TYPE_HUMIDITY:
             self._attr_device_class = SensorDeviceClass.HUMIDITY
-            self._attr_native_unit_of_measurement = PERCENTAGE
+            self._attr_native_unit_of_measurement = UNIT_PERCENTAGE
             return
 
         if self._sensor_type == SENSOR_TYPE_VOLTAGE:
@@ -849,7 +848,7 @@ class GHLDoserFillLevelPercentageSensor(GHLIdentityMixin,
     _description_name_keys = ('doser_filllevel_percentage_default', 'doser_filllevel_percentage')
 
     _attr_has_entity_name = True
-    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_native_unit_of_measurement = UNIT_PERCENTAGE
     _attr_suggested_display_precision = 0
 
     def __init__(
@@ -1077,7 +1076,7 @@ class GHLIlluminationMasterBrightnessSensor(GHLIdentityMixin,
     }
 
     _attr_has_entity_name = True
-    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_native_unit_of_measurement = UNIT_PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_icon = "mdi:brightness-percent"
     _attr_translation_key = "illumination_masterbrightness"
@@ -1136,7 +1135,7 @@ class GHLIlluminationBrightnessSensor(GHLIdentityMixin,
     _description_name_keys = ('illumination', None)
 
     _attr_has_entity_name = True
-    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_native_unit_of_measurement = UNIT_PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_icon = "mdi:brightness-5"
 

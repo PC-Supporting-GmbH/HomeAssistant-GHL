@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from .functions import GHLIdentityMixin, device_identifier, device_info
+from .functions import GHLIdentityMixin, device_identifier, device_info, UNIT_PERCENTAGE
 
 import logging
 
@@ -14,7 +14,6 @@ from homeassistant.components.number import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
-    PERCENTAGE,
     UnitOfElectricPotential,
     UnitOfTemperature,
     UnitOfTime,
@@ -218,7 +217,7 @@ class GHLIlluminationMasterBrightnessNumber(GHLIdentityMixin,
     _attr_native_min_value = 0
     _attr_native_max_value = 100
     _attr_native_step = 1
-    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_native_unit_of_measurement = UNIT_PERCENTAGE
     _attr_mode = NumberMode.BOX
     _attr_translation_key = "illumination_masterbrightness_value"
     _attr_icon = "mdi:brightness-percent"
@@ -729,7 +728,7 @@ class GHLSensorSetpointNumber(GHLIdentityMixin,
             return "mg/l"
 
         if sensor_type == SENSOR_TYPE_HUMIDITY:
-            return PERCENTAGE
+            return UNIT_PERCENTAGE
 
         if sensor_type == SENSOR_TYPE_VOLTAGE:
             return UnitOfElectricPotential.VOLT

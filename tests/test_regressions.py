@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime, parsedate_to_datetime
+from enum import StrEnum
 from unittest.mock import Mock
 
 from support import COMPONENT, load_definitions, production_namespace
@@ -320,6 +321,93 @@ class ValueTests(unittest.TestCase):
                         entity._attr_device_info = ns["device_info"](entry)
                         entity._attr_unique_id = "profilux_4_123_system_firmware"
                         self.assertEqual(entity.suggested_object_id, expected)
+
+    def test_percentage_unit_legacy_home_assistant(self):
+        ns = production_namespace()
+        self.assertIs(type(ns["UNIT_PERCENTAGE"]), str)
+        self.assertEqual(ns["UNIT_PERCENTAGE"], "%")
+        self._assert_percentage_units(ns, ns["UNIT_PERCENTAGE"])
+
+    def test_percentage_unit_modern_home_assistant(self):
+        class UnitOfRatio(StrEnum):
+            PERCENTAGE = "%"
+
+        ns = production_namespace(unit_of_ratio=UnitOfRatio)
+        self.assertIs(ns["UNIT_PERCENTAGE"], UnitOfRatio.PERCENTAGE)
+        self._assert_percentage_units(ns, UnitOfRatio.PERCENTAGE)
+
+    def _assert_percentage_units(self, ns, expected):
+        class CoordinatorEntity:
+            @classmethod
+            def __class_getitem__(cls, item):
+                return cls
+
+        ns.update(
+            GHLIdentityMixin=type("GHLIdentityMixin", (), {}),
+            GHLDescriptionNameMixin=type("GHLDescriptionNameMixin", (), {}),
+            CoordinatorEntity=CoordinatorEntity,
+            GHLDataUpdateCoordinator=object,
+            SensorEntity=type("SensorEntity", (), {}),
+            NumberEntity=type("NumberEntity", (), {}),
+            RestoreEntity=type("RestoreEntity", (), {}),
+            SensorStateClass=SimpleNamespace(MEASUREMENT="measurement"),
+            SensorDeviceClass=SimpleNamespace(HUMIDITY="humidity"),
+            NumberMode=SimpleNamespace(BOX="box"),
+        )
+        sensor_classes = {
+            "GHLSensor",
+            "GHLDoserFillLevelPercentageSensor",
+            "GHLIlluminationMasterBrightnessSensor",
+            "GHLIlluminationBrightnessSensor",
+        }
+        number_classes = {
+            "GHLIlluminationMasterBrightnessNumber",
+            "GHLSensorSetpointNumber",
+        }
+        for filename, definitions in (
+            ("sensor.py", sensor_classes),
+            ("number.py", number_classes),
+            ("history.py", {"_configured_measurement_unit"}),
+        ):
+            with self.subTest(filename=filename):
+                tree = ast.parse((COMPONENT / filename).read_text(encoding="utf-8"))
+                self.assertTrue(any(
+                    isinstance(node, ast.ImportFrom)
+                    and node.level == 1 and node.module == "functions"
+                    and any(alias.name == "UNIT_PERCENTAGE" for alias in node.names)
+                    for node in tree.body
+                ))
+                self.assertFalse(any(
+                    isinstance(node, ast.ImportFrom)
+                    and node.module == "homeassistant.const"
+                    and any(alias.name == "PERCENTAGE" for alias in node.names)
+                    for node in tree.body
+                ))
+                load_definitions(filename, definitions, ns)
+
+        for name in (
+            "GHLDoserFillLevelPercentageSensor",
+            "GHLIlluminationMasterBrightnessSensor",
+            "GHLIlluminationBrightnessSensor",
+            "GHLIlluminationMasterBrightnessNumber",
+        ):
+            with self.subTest(entity=name):
+                self.assertIs(ns[name]._attr_native_unit_of_measurement, expected)
+                self.assertEqual(ns[name]._attr_native_unit_of_measurement, "%")
+
+        humidity = SimpleNamespace(_sensor_type=ns["SENSOR_TYPE_HUMIDITY"])
+        ns["GHLSensor"]._configure_sensor_type(humidity)
+        self.assertIs(humidity._attr_native_unit_of_measurement, expected)
+
+        humidity._resource = SimpleNamespace(resource="SENSOR", index=0)
+        self.assertIs(
+            ns["GHLSensorSetpointNumber"].native_unit_of_measurement.fget(humidity),
+            expected,
+        )
+        entry = SimpleNamespace(options={
+            ns["CONF_SENSOR_TYPES"]: {"0": ns["SENSOR_TYPE_HUMIDITY"]},
+        })
+        self.assertIs(ns["_configured_measurement_unit"](entry, humidity._resource), expected)
 
     def test_numeric_and_documented_switch_states(self):
         ns = production_namespace()

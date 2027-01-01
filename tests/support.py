@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from time import perf_counter
 from unicodedata import category
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components" / "pcs_ghl"
@@ -37,7 +38,7 @@ def load_definitions(filename, names, namespace):
     exec(compile(module, str(path), "exec"), namespace)
 
 
-def production_namespace():
+def production_namespace(*, unit_of_ratio=None):
     """Provide standard dependencies; HA-dependent integration setup stays isolated."""
     module = ModuleType(f"ghl_regression_target_{len(sys.modules)}")
     sys.modules[module.__name__] = module
@@ -61,6 +62,21 @@ def production_namespace():
     })
     const = COMPONENT / "const.py"
     exec(compile(const.read_bytes(), str(const), "exec"), namespace)
+    functions = COMPONENT / "functions.py"
+    functions_tree = ast.parse(functions.read_text(encoding="utf-8"))
+    percentage_definition = next(
+        node for node in functions_tree.body
+        if isinstance(node, ast.Try)
+        and any(isinstance(child, ast.Name) and child.id == "UNIT_PERCENTAGE"
+                for child in ast.walk(node))
+    )
+    percentage_module = ast.Module(body=[percentage_definition], type_ignores=[])
+    ha_const = ModuleType("homeassistant.const")
+    ha_const.PERCENTAGE = "%"
+    if unit_of_ratio is not None:
+        ha_const.UnitOfRatio = unit_of_ratio
+    with patch.dict(sys.modules, {"homeassistant.const": ha_const}):
+        exec(compile(percentage_module, str(functions), "exec"), namespace)
     load_definitions(
         "functions.py",
         {"has_control_characters", "is_valid_description", "parse_pointcount", "device_info"},
