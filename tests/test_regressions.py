@@ -1875,8 +1875,9 @@ def coordinator_namespace():
     }, ns)
     tree = ast.parse((COMPONENT / "coordinator.py").read_text())
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "GHLDataUpdateCoordinator")
-    methods = {"_async_update_data", "_async_check_firmware", "async_request_firmware_check"}
-    nodes = [n for n in cls.body if isinstance(n, ast.AsyncFunctionDef) and n.name in methods]
+    methods = {"_async_update_data", "_async_check_firmware", "async_request_firmware_check",
+               "firmware_check_minutes_remaining"}
+    nodes = [n for n in cls.body if isinstance(n, (ast.AsyncFunctionDef, ast.FunctionDef)) and n.name in methods]
     module = ast.fix_missing_locations(ast.Module(body=[
         ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0), *nodes,
     ], type_ignores=[]))
@@ -1918,6 +1919,64 @@ class FirmwareCoordinatorTests(unittest.IsolatedAsyncioTestCase):
         self.coordinator.hass.data = {
             self.ns["DOMAIN"]: {"entry": {"coordinator": self.coordinator}},
         }
+
+    async def test_serial_check_independent_of_entities(self):
+        self.mark_loaded()
+        self.ns["asyncio"] = SimpleNamespace(sleep=AsyncMock())
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled):
+                self.coordinator._entity_is_enabled.return_value = enabled
+                self.coordinator.api.async_get.reset_mock()
+                await self.refresh()
+                serial_calls = [call for call in self.coordinator.api.async_get.await_args_list
+                                if call.args == ("SYSTEM", "SERIALNUMBER")]
+                self.assertEqual(len(serial_calls), 1)
+                self.assertEqual(self.coordinator.data["system_serialnumber"], "123")
+                self.assertEqual(self.coordinator.data["connection_status"], "ok")
+
+        self.coordinator._entity_is_enabled.return_value = False
+
+        async def disconnected(resource, feature, **kwargs):
+            if feature == "SERIALNUMBER":
+                raise self.ns["GHLAPIError"]("offline")
+            return "7.53"
+
+        self.coordinator.api.async_get.side_effect = disconnected
+        self.coordinator.api.async_get.reset_mock()
+        with self.assertLogs("ghl-regression", "WARNING"):
+            await self.refresh()
+        serial_calls = [call for call in self.coordinator.api.async_get.await_args_list
+                        if call.args == ("SYSTEM", "SERIALNUMBER")]
+        self.assertEqual(len(serial_calls), 3)
+        self.assertEqual(self.ns["asyncio"].sleep.await_count, 2)
+        self.assertIsNone(self.coordinator.data["system_serialnumber"])
+        self.assertEqual(self.coordinator.data["connection_status"], "no_connection")
+
+        self.coordinator.api.async_get.side_effect = (
+            lambda resource, feature, **kw: {"FIRMWARE": "7.53", "SERIALNUMBER": "123"}[feature]
+        )
+        await self.refresh()
+        self.assertEqual(self.coordinator.data["connection_status"], "ok")
+        self.assertEqual(self.coordinator.data["system_serialnumber"], "123")
+
+    async def test_firmware_check_countdown(self):
+        remaining = self.ns["firmware_check_minutes_remaining"].fget
+        self.assertEqual(remaining(self.coordinator), 0)
+        self.mark_loaded()
+        await self.refresh()
+        self.assertEqual(remaining(self.coordinator), 1440)
+        self.clock += 61
+        self.assertEqual(remaining(self.coordinator), 1439)
+        self.coordinator._firmware_check_requested = True
+        self.assertEqual(remaining(self.coordinator), 0)
+        await self.refresh()
+        self.assertEqual(remaining(self.coordinator), 1440)
+        self.clock += 86401
+        self.assertEqual(remaining(self.coordinator), 0)
+        self.ns["async_check_firmware"].side_effect = self.ns["GHLFirmwareError"]("offline")
+        with self.assertLogs("ghl-regression", "WARNING"):
+            await self.refresh()
+        self.assertEqual(remaining(self.coordinator), 720)
 
     async def test_first_regular_refresh_and_24_hour_interval(self):
         await self.refresh()
@@ -2015,3 +2074,69 @@ class FirmwareEntityTests(unittest.IsolatedAsyncioTestCase):
         await ns["async_setup_entry"](hass, entry, add)
         add.assert_called_once_with(["button"])
         ns["GHLFirmwareCheckButton"].assert_called_once_with(coordinator="coordinator", entry=entry)
+
+
+class DiagnosticEntityTests(unittest.IsolatedAsyncioTestCase):
+    def test_category_and_initial_enablement(self):
+        expected_disabled = {
+            "GHLSystemSerialNumberSensor", "GHLSystemTimeSensor",
+            "GHLSystemTimeAbsoluteSensor", "GHLLastUpdateSensor",
+            "GHLDescriptionUpdatesRemainingSensor", "GHLCurveUpdatesRemainingSensor",
+            "GHLLastUpdateDurationSensor", "GHLFirmwareCheckRemainingSensor",
+            "GHLFirmwareCheckButton",
+        }
+        expected_config = {"GHLSystemFirmwareUpdate", "GHLFirmwareCheckButton"}
+        disabled = set()
+        config = set()
+        diagnostic = set()
+        for path in COMPONENT.glob("*.py"):
+            for cls in ast.parse(path.read_text(encoding="utf-8")).body:
+                if not isinstance(cls, ast.ClassDef):
+                    continue
+                attrs = {target.id: node.value for node in cls.body
+                         if isinstance(node, ast.Assign) for target in node.targets
+                         if isinstance(target, ast.Name)}
+                category = attrs.get("_attr_entity_category")
+                default = attrs.get("_attr_entity_registry_enabled_default")
+                if isinstance(category, ast.Attribute) and category.attr == "DIAGNOSTIC":
+                    diagnostic.add(cls.name)
+                if isinstance(category, ast.Attribute) and category.attr == "CONFIG":
+                    config.add(cls.name)
+                if isinstance(default, ast.Constant) and default.value is False:
+                    disabled.add(cls.name)
+        self.assertEqual(disabled, expected_disabled)
+        self.assertEqual(diagnostic, (expected_disabled - {"GHLFirmwareCheckButton"}) | {"GHLConnectionStatusSensor"})
+        self.assertTrue(expected_config <= config)
+
+    async def test_firmware_countdown_created_only_if_supported(self):
+        ns = production_namespace()
+        registry = Mock()
+        ns["er"] = SimpleNamespace(async_get=lambda hass: registry)
+        names = (
+            "GHLConnectionStatusSensor", "GHLSystemSerialNumberSensor",
+            "GHLLastUpdateSensor", "GHLLastUpdateDurationSensor",
+            "GHLDescriptionUpdatesRemainingSensor", "GHLCurveUpdatesRemainingSensor",
+            "GHLFirmwareCheckRemainingSensor",
+        )
+        for name in names:
+            ns[name] = Mock(return_value=name)
+        load_definitions("sensor.py", {"async_setup_entry"}, ns)
+        entry = SimpleNamespace(entry_id="entry", options={})
+        for supported in (False, True):
+            with self.subTest(supported=supported):
+                hass = SimpleNamespace(data={ns["DOMAIN"]: {"entry": {
+                    "resources": [SimpleNamespace(resource="SYSTEM", features={
+                        "SERIALNUMBER": True, "FIRMWARE": supported,
+                    })],
+                    "coordinator": "coordinator",
+                }}})
+                add = Mock()
+                await ns["async_setup_entry"](hass, entry, add)
+                entities = add.call_args.args[0]
+                self.assertEqual("GHLFirmwareCheckRemainingSensor" in entities, supported)
+                self.assertIn("GHLConnectionStatusSensor", entities)
+
+    def test_firmware_countdown_translations(self):
+        for lang in ("de", "en", "fr", "es"):
+            translations = json.loads((COMPONENT / "translations" / f"{lang}.json").read_text(encoding="utf-8"))
+            self.assertTrue(translations["entity"]["sensor"]["firmware_check_remaining"]["name"])

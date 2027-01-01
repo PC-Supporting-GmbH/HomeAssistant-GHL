@@ -50,7 +50,7 @@ class GHLSystemFirmwareUpdate(
     """Report device firmware versions without offering installation."""
 
     _attr_has_entity_name = True
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_device_class = UpdateDeviceClass.FIRMWARE
     _attr_translation_key = "system_firmware"
 

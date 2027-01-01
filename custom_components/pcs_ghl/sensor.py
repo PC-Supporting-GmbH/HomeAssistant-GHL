@@ -297,6 +297,14 @@ async def async_setup_entry(
                     )
                 )
 
+            if resource.features.get("FIRMWARE", False):
+                entities.append(
+                    GHLFirmwareCheckRemainingSensor(
+                        coordinator=coordinator,
+                        entry=entry,
+                    )
+                )
+
             if resource.features.get("UNIXTIME", False):
                 entities.append(
                     GHLSystemTimeSensor(
@@ -1258,6 +1266,7 @@ class GHLSystemSerialNumberSensor(GHLIdentityMixin,
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
     _attr_translation_key = "system_serialnumber"
 
     def __init__(
@@ -1311,6 +1320,7 @@ class GHLSystemTimeSensor(GHLIdentityMixin,
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
     _attr_translation_key = "system_time"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 
@@ -1378,6 +1388,7 @@ class GHLSystemTimeAbsoluteSensor(GHLIdentityMixin,
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
     _attr_translation_key = "system_time_absolute"
 
     def __init__(
@@ -1483,6 +1494,7 @@ class GHLLastUpdateSensor(GHLIdentityMixin,
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
     _attr_translation_key = "last_update"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 
@@ -1549,6 +1561,7 @@ class GHLDescriptionUpdatesRemainingSensor(GHLIdentityMixin,
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
     _attr_translation_key = "description_updates_remaining"
     _attr_icon = "mdi:counter"
 
@@ -1581,6 +1594,7 @@ class GHLCurveUpdatesRemainingSensor(GHLIdentityMixin,
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
     _attr_translation_key = "curve_updates_remaining"
     _attr_icon = "mdi:counter"
 
@@ -1600,6 +1614,40 @@ class GHLCurveUpdatesRemainingSensor(GHLIdentityMixin,
         return self.coordinator.curve_updates_remaining
 
 
+class GHLFirmwareCheckRemainingSensor(GHLIdentityMixin,
+    CoordinatorEntity[GHLDataUpdateCoordinator],
+    SensorEntity,
+):
+    """Show the minutes remaining until the next online firmware check."""
+
+    _attr_extra_state_attributes = {
+        ATTR_GHL_RESOURCE_TYPE: "diagnostic",
+        ATTR_GHL_FEATURE_TYPE: "info",
+    }
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_translation_key = "firmware_check_remaining"
+    _attr_icon = "mdi:timer-outline"
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+
+    def __init__(
+        self,
+        coordinator: GHLDataUpdateCoordinator,
+        entry: ConfigEntry,
+    ) -> None:
+        """Initialize the firmware check diagnostic."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{device_identifier(entry)}_firmware_check_remaining"
+        self._attr_device_info = device_info(entry)
+
+    @property
+    def native_value(self) -> int:
+        """Return the current countdown without additional queries."""
+        return self.coordinator.firmware_check_minutes_remaining
+
+
 class GHLLastUpdateDurationSensor(GHLIdentityMixin,
     CoordinatorEntity[GHLDataUpdateCoordinator],
     SensorEntity,
@@ -1613,6 +1661,7 @@ class GHLLastUpdateDurationSensor(GHLIdentityMixin,
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
     _attr_translation_key = "last_update_duration"
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_state_class = SensorStateClass.MEASUREMENT

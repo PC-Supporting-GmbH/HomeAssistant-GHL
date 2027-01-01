@@ -267,6 +267,13 @@ class GHLDataUpdateCoordinator(
             )
 
     @property
+    def firmware_check_minutes_remaining(self) -> int:
+        """Return the minutes remaining until the next firmware check is due."""
+        if self._firmware_check_requested:
+            return 0
+        return max(0, math.ceil((self._firmware_next_check - perf_counter()) / 60))
+
+    @property
     def description_updates_remaining(self) -> int:
         """Return completed polling cycles still needed before the next check."""
         return max(

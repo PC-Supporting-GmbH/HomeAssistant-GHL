@@ -197,6 +197,9 @@
   },
   "entity": {
     "sensor": {
+      "firmware_check_remaining": {
+        "name": "Nächste Firmware-Prüfung in"
+      },
       "description_updates_remaining": {
         "name": "Nächste Beschreibungsprüfung in",
         "unit_of_measurement": "Durchläufe"

@@ -197,6 +197,9 @@
   },
   "entity": {
     "sensor": {
+      "firmware_check_remaining": {
+        "name": "Próxima comprobación de firmware en"
+      },
       "description_updates_remaining": {
         "name": "Próxima comprobación de descripciones en",
         "unit_of_measurement": "ciclos"
