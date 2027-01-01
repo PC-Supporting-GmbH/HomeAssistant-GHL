@@ -39,7 +39,12 @@ class GHLIdentityMixin:
 
     @property
     def suggested_object_id(self) -> str | None:
-        identifier = next(iter(self._attr_device_info["identifiers"]))[1]
+        try:
+            identifiers = self._attr_device_info.identifiers
+        except AttributeError:
+            # Home Assistant before 2026.11 used a TypedDict.
+            identifiers = self._attr_device_info["identifiers"]
+        identifier = next(iter(identifiers))[1]
         name = super().suggested_object_id
         if not name:
             return self._attr_unique_id

@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime, parsedate_to_datetime
 from unittest.mock import Mock
@@ -286,6 +287,39 @@ class ValueTests(unittest.TestCase):
             entry = SimpleNamespace(entry_id="stable", title=title, data={"host": "test.local", "device_identifier": "stable"})
             info = NS["device_info"](entry)
             self.assertEqual(info, {"identifiers": {("pcs_ghl", "stable")}, "name": title, "manufacturer": "GHL", "configuration_url": "http://test.local"})
+
+    def test_identity_object_id_with_old_and_new_device_info(self):
+        ns = production_namespace()
+        load_definitions("functions.py", {"device_identifier", "GHLIdentityMixin"}, ns)
+
+        @dataclass
+        class DataclassDeviceInfo:
+            identifiers: set[tuple[str, str]]
+            name: str
+            manufacturer: str
+            configuration_url: str
+
+        class BaseEntity:
+            suggested_object_id = None
+
+        class TestEntity(ns["GHLIdentityMixin"], BaseEntity):
+            pass
+
+        for factory in (dict, DataclassDeviceInfo):
+            ns["DeviceInfo"] = factory
+            for title in ("P4", ""):
+                entry = SimpleNamespace(entry_id="stable", title=title, data={
+                    "host": "test.local", "device_identifier": "profilux_4_123",
+                })
+                for name, expected in (("firmware", "profilux_4_123_firmware"),
+                                       (None, "profilux_4_123_system_firmware"),
+                                       ("", "profilux_4_123_system_firmware")):
+                    with self.subTest(device_info=factory.__name__, title=title, name=name):
+                        BaseEntity.suggested_object_id = name
+                        entity = TestEntity()
+                        entity._attr_device_info = ns["device_info"](entry)
+                        entity._attr_unique_id = "profilux_4_123_system_firmware"
+                        self.assertEqual(entity.suggested_object_id, expected)
 
     def test_numeric_and_documented_switch_states(self):
         ns = production_namespace()
