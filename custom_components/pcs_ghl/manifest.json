@@ -1,10 +1,17 @@
 {
 	"domain": "pcs_ghl",
 	"name": "GHL",
+	"categories": [
+		"pets",
+		"lighting.lighting_systems"
+	],
 	"codeowners": [
 		"@Stefan-PCS"
 	],
 	"config_flow": true,
+	"connectivity": [
+		"network"
+	],
 	"dependencies": [
 		"recorder"
 	],
