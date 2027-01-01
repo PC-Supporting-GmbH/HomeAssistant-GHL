@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from unicodedata import category
+from inspect import signature
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST
@@ -79,6 +80,13 @@ def parse_pointcount(
     if not numeric_pointcount.is_integer() or numeric_pointcount < 0:
         raise ValueError(invalid_message)
     return int(numeric_pointcount)
+
+
+def repair_issue_config_entry_kwargs(create_issue, entry_id: str) -> dict[str, str]:
+    """Link repair issues to their config entry when the HA API supports it."""
+    if "config_entry_id" in signature(create_issue).parameters:
+        return {"config_entry_id": entry_id}
+    return {}
 
 
 async def async_sensor_display_name(hass, resource):

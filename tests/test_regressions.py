@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime, parsedate_to_datetime
 from enum import StrEnum
+from inspect import signature
 from unittest.mock import Mock
 
 from support import COMPONENT, load_definitions, production_namespace
@@ -1656,7 +1657,8 @@ class RemainingDisplayTextTests(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         self.ns = production_namespace()
-        load_definitions("functions.py", {"async_sensor_display_name"}, self.ns)
+        load_definitions("functions.py", {"async_sensor_display_name", "repair_issue_config_entry_kwargs"}, self.ns)
+        self.ns["signature"] = signature
         self.hass = SimpleNamespace(config=SimpleNamespace(language="fr"))
         self.key = "component.pcs_ghl.entity.select.description_resource_sensor.name"
 
@@ -1689,6 +1691,67 @@ class RemainingDisplayTextTests(unittest.IsolatedAsyncioTestCase):
         await self.ns["_async_check_new_sensors"](self.hass, entry, [resource])
         self.assertEqual(self.ns["ir"].async_create_issue.call_args.kwargs["translation_placeholders"], {"sensor_names": "Capteur 3"})
         self.ns["async_sensor_display_name"].assert_awaited_once_with(self.hass, resource)
+
+    async def test_repair_issue_legacy_api_without_config_entry_id(self):
+        calls = []
+
+        def create_issue(hass, domain, issue_id, *, is_fixable, is_persistent,
+                         severity, translation_key, translation_placeholders, data):
+            calls.append((hass, domain, issue_id, {
+                "is_fixable": is_fixable, "is_persistent": is_persistent,
+                "severity": severity, "translation_key": translation_key,
+                "translation_placeholders": translation_placeholders, "data": data,
+            }))
+
+        await self._assert_repair_issue_config_entry(create_issue, calls, False)
+
+    async def test_repair_issue_modern_api_with_config_entry_id(self):
+        calls = []
+
+        def create_issue(hass, domain, issue_id, *, config_entry_id=None,
+                         is_fixable, is_persistent, severity, translation_key,
+                         translation_placeholders, data):
+            calls.append((hass, domain, issue_id, {
+                "is_fixable": is_fixable, "is_persistent": is_persistent,
+                "severity": severity, "translation_key": translation_key,
+                "translation_placeholders": translation_placeholders, "data": data,
+                "config_entry_id": config_entry_id,
+            }))
+
+        await self._assert_repair_issue_config_entry(create_issue, calls, True)
+
+    async def _assert_repair_issue_config_entry(self, create_issue, calls, supports_link):
+        self.ns["async_sensor_display_name"] = AsyncMock(return_value="Capteur 3")
+        self.ns["ir"] = SimpleNamespace(
+            async_create_issue=create_issue,
+            async_delete_issue=Mock(),
+            IssueSeverity=SimpleNamespace(WARNING="warning"),
+        )
+        load_definitions("__init__.py", {"_async_check_new_sensors"}, self.ns)
+        resource = SimpleNamespace(resource="SENSOR", index=2, description=None)
+        for entry_id in ("first_device", "second_device"):
+            with self.subTest(entry_id=entry_id):
+                entry = SimpleNamespace(entry_id=entry_id, options={self.ns["CONF_SENSOR_TYPES"]: {}})
+                await self.ns["_async_check_new_sensors"](self.hass, entry, [resource])
+                expected = {
+                    "is_fixable": True,
+                    "is_persistent": False,
+                    "severity": "warning",
+                    "translation_key": "new_sensors",
+                    "translation_placeholders": {"sensor_names": "Capteur 3"},
+                    "data": {"entry_id": entry_id},
+                }
+                if supports_link:
+                    expected["config_entry_id"] = entry_id
+                self.assertEqual(calls[-1], (self.hass, self.ns["DOMAIN"], f"new_sensors_{entry_id}", expected))
+
+                entry.options[self.ns["CONF_SENSOR_TYPES"]]["2"] = "ph"
+                await self.ns["_async_check_new_sensors"](self.hass, entry, [resource])
+                self.ns["ir"].async_delete_issue.assert_called_with(
+                    self.hass, self.ns["DOMAIN"], f"new_sensors_{entry_id}"
+                )
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(self.ns["ir"].async_delete_issue.call_count, 2)
 
     async def test_initial_or_fully_configured_sensors_do_not_create_issue(self):
         from unittest.mock import Mock

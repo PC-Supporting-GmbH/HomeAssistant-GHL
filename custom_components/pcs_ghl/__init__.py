@@ -45,7 +45,7 @@ from .discovery import (
     GHLDiscoveredResource,
     async_discover_resources,
 )
-from .functions import async_sensor_display_name, device_identifier
+from .functions import async_sensor_display_name, device_identifier, repair_issue_config_entry_kwargs
 from .history import (
     async_import_resource_history,
     history_entity_is_registered,
@@ -1200,4 +1200,5 @@ async def _async_check_new_sensors(
         data={
             "entry_id": entry.entry_id,
         },
+        **repair_issue_config_entry_kwargs(ir.async_create_issue, entry.entry_id),
     )
