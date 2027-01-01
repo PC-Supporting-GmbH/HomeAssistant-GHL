@@ -274,9 +274,6 @@
       "illumination_masterbrightness": {
         "name": "Luminosité générale"
       },
-      "system_firmware": {
-        "name": "Firmware"
-      },
       "connection_status": {
         "name": "État de connexion",
         "state": {
@@ -299,7 +296,20 @@
         "name": "Capteur de niveau {index}"
       }
     },
+    "update": {
+      "system_firmware": {
+        "name": "Firmware",
+        "state_attributes": {
+          "firmware_last_modified": {
+            "name": "Dernière modification du fichier du firmware"
+          }
+        }
+      }
+    },
     "button": {
+      "firmware_check": {
+        "name": "Rechercher un nouveau firmware"
+      },
       "feedpause_start": {
         "name": "Démarrer la pause d’alimentation {index}"
       },

@@ -46,6 +46,23 @@ DEVICE_TYPE_PROFILUX_4 = "profilux_4"
 DEVICE_TYPE_MITRAS_LX7 = "mitras_lx7"
 DEVICE_TYPE_MITRAS_LX8 = "mitras_lx8"
 
+FIRMWARE_MANIFEST_URL = "https://api.myghl.com/firmware/GhlFirmwareCollection.json"
+FIRMWARE_DOWNLOAD_URL = (
+    "https://api.myghl.com/firmware/GHL-Device/{directory}/{filename}_V{version}.mhx"
+)
+FIRMWARE_CHECK_INTERVAL = timedelta(hours=24)
+FIRMWARE_CHECK_RETRY_INTERVAL = timedelta(hours=12)
+FIRMWARE_VERSION_LOOKAHEAD = 3
+FIRMWARE_MIN_AGE_DAYS = 7
+FIRMWARE_HTTP_TIMEOUT_SECONDS = 5
+
+# Manifest DeviceClass, firmware directory, filename prefix.
+FIRMWARE_DEVICE_TYPES = {
+    DEVICE_TYPE_PROFILUX_4: (8, "ProfiLux%204", "ProfiLux4"),
+    DEVICE_TYPE_MITRAS_LX7: (7, "Mitras%20LX7", "Mitras_LX7"),
+    DEVICE_TYPE_MITRAS_LX8: (11, "Mitras%20LX8", "Mitras_LX8"),
+}
+
 SENSOR_TYPE_UNKNOWN = "unknown"
 SENSOR_TYPE_HIDDEN = "hidden"
 SENSOR_TYPE_TEMPERATURE = "temperature"
@@ -112,6 +129,7 @@ PLATFORMS = [
     "number",
     "select",
     "text",
+    "update",
 ]
 
 ISSUE_NEW_SENSORS_PREFIX = "new_sensors"

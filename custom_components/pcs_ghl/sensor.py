@@ -66,7 +66,6 @@ from .coordinator import (
     mitras_heatsink_temperature_key,
     switchchannel_current_key,
     connection_status_key,
-    system_firmware_key,
     system_serialnumber_key,
     system_unixtime_key,
 )
@@ -283,14 +282,6 @@ async def async_setup_entry(
             continue
 
         if resource.resource == "SYSTEM":
-            if resource.features.get("FIRMWARE", False):
-                entities.append(
-                    GHLSystemFirmwareSensor(
-                        coordinator=coordinator,
-                        entry=entry,
-                    )
-                )
-
             if resource.features.get("SERIALNUMBER", False):
                 entities.append(
                     GHLConnectionStatusSensor(
@@ -1203,59 +1194,6 @@ class GHLIlluminationBrightnessSensor(GHLIdentityMixin,
         key = illumination_brightness_key(
             self._resource.index
         )
-
-        return (
-            super().available
-            and key in self.coordinator.data
-            and self.coordinator.data[key] is not None
-        )
-
-
-class GHLSystemFirmwareSensor(GHLIdentityMixin, 
-    CoordinatorEntity[GHLDataUpdateCoordinator],
-    SensorEntity,
-):
-    """Representation of the GHL system firmware."""
-
-    _attr_extra_state_attributes = {
-        ATTR_GHL_RESOURCE_TYPE: "system",
-        ATTR_GHL_FEATURE_TYPE: "info",
-    }
-
-    _attr_has_entity_name = True
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_translation_key = "system_firmware"
-
-    def __init__(
-        self,
-        coordinator: GHLDataUpdateCoordinator,
-        entry: ConfigEntry,
-    ) -> None:
-        """Initialize the GHL system firmware sensor."""
-
-        super().__init__(coordinator)
-
-        self._entry = entry
-
-        self._attr_unique_id = (
-            f"{device_identifier(entry)}_system_firmware"
-        )
-
-        self._attr_device_info = device_info(entry)
-
-    @property
-    def native_value(self):
-        """Return the cached GHL firmware version."""
-
-        return self.coordinator.data.get(
-            system_firmware_key()
-        )
-
-    @property
-    def available(self) -> bool:
-        """Return whether the firmware version is available."""
-
-        key = system_firmware_key()
 
         return (
             super().available

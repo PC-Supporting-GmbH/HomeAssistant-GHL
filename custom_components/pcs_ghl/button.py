@@ -7,6 +7,7 @@ import logging
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -37,6 +38,7 @@ from .const import (
 )
 
 from .functions import GHLIdentityMixin, device_identifier, device_info, is_valid_description
+from .coordinator import GHLDataUpdateCoordinator
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -54,6 +56,19 @@ async def async_setup_entry(
 
     _async_remove_obsolete_write_buttons(hass, entry)
 
+    entry_data = hass.data[DOMAIN][entry.entry_id]
+    if any(
+        resource.resource == "SYSTEM"
+        and resource.features.get("FIRMWARE", False)
+        for resource in entry_data["resources"]
+    ):
+        async_add_entities([
+            GHLFirmwareCheckButton(
+                coordinator=entry_data["coordinator"],
+                entry=entry,
+            )
+        ])
+
     if entry.data[CONF_ACCESS_MODE] != ACCESS_MODE_FULL_ACCESS:
         return
 
@@ -63,8 +78,6 @@ async def async_setup_entry(
         DEVICE_TYPE_MITRAS_LX8,
     ):
         return
-
-    entry_data = hass.data[DOMAIN][entry.entry_id]
 
     api: GHLAPI = entry_data["api"]
 
@@ -255,6 +268,31 @@ def _async_remove_obsolete_write_buttons(
         )
         if entity_id is not None:
             registry.async_remove(entity_id)
+
+
+class GHLFirmwareCheckButton(GHLIdentityMixin, ButtonEntity):
+    """Request a fresh online firmware check without writing to the device."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "firmware_check"
+    _attr_extra_state_attributes = {
+        ATTR_GHL_RESOURCE_TYPE: "system",
+        ATTR_GHL_FEATURE_TYPE: "info",
+    }
+
+    def __init__(
+        self,
+        coordinator: GHLDataUpdateCoordinator,
+        entry: ConfigEntry,
+    ) -> None:
+        self._coordinator = coordinator
+        self._attr_unique_id = f"{device_identifier(entry)}_firmware_check"
+        self._attr_device_info = device_info(entry)
+
+    async def async_press(self) -> None:
+        """Request a check in a serialized coordinator refresh."""
+        await self._coordinator.async_request_firmware_check()
 
 
 class GHLFeedPauseButton(GHLIdentityMixin, ButtonEntity):

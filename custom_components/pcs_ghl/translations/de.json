@@ -274,9 +274,6 @@
       "illumination_masterbrightness": {
         "name": "Gesamthelligkeit"
       },
-      "system_firmware": {
-        "name": "Firmware"
-      },
       "connection_status": {
         "name": "Verbindungs-Status",
         "state": {
@@ -299,7 +296,20 @@
         "name": "Niveau Sensor {index}"
       }
     },
+    "update": {
+      "system_firmware": {
+        "name": "Firmware",
+        "state_attributes": {
+          "firmware_last_modified": {
+            "name": "Firmware-Datei zuletzt geändert"
+          }
+        }
+      }
+    },
     "button": {
+      "firmware_check": {
+        "name": "Auf neue Firmware prüfen"
+      },
       "feedpause_start": {
         "name": "Futterpause {index} starten"
       },

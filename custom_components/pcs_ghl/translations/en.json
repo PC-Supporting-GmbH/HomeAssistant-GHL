@@ -274,9 +274,6 @@
       "illumination_masterbrightness": {
         "name": "Master Brightness"
       },
-      "system_firmware": {
-        "name": "Firmware"
-      },
       "connection_status": {
         "name": "Connection status",
         "state": {
@@ -299,7 +296,20 @@
         "name": "Level Sensor {index}"
       }
     },
+    "update": {
+      "system_firmware": {
+        "name": "Firmware",
+        "state_attributes": {
+          "firmware_last_modified": {
+            "name": "Firmware file last modified"
+          }
+        }
+      }
+    },
     "button": {
+      "firmware_check": {
+        "name": "Check for new firmware"
+      },
       "feedpause_start": {
         "name": "Feed Pause {index} Start"
       },

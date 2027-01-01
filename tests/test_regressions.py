@@ -8,6 +8,9 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime, parsedate_to_datetime
+from unittest.mock import Mock
 
 from support import COMPONENT, load_definitions, production_namespace
 
@@ -1711,3 +1714,304 @@ class AdvancedCheckFrequencyTests(unittest.IsolatedAsyncioTestCase):
             coordinator = ns["GHLDataUpdateCoordinator"](SimpleNamespace(), SimpleNamespace(options=options), None, [])
             self.assertEqual((coordinator._description_check_every_n_updates, coordinator._curve_check_every_n_updates), expected)
             self.assertEqual(coordinator.update_interval.total_seconds(), 30)
+
+
+NOW = datetime(2027, 1, 1, 12, tzinfo=timezone.utc)
+
+
+class FixedDatetime(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return NOW.astimezone(tz)
+
+
+class FakeClientError(Exception):
+    pass
+
+
+class Response:
+    def __init__(self, status=200, *, modified=None, payload=None, content_type=None):
+        self.status = status
+        self.headers = {}
+        if modified is not None:
+            self.headers["Last-Modified"] = modified
+        if content_type is not None:
+            self.headers["Content-Type"] = content_type
+        self.payload = payload
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        pass
+
+    async def json(self):
+        if isinstance(self.payload, Exception):
+            raise self.payload
+        return self.payload
+
+
+def firmware_namespace():
+    ns = production_namespace()
+    load_definitions("functions.py", {"device_identifier"}, ns)
+    ns.update({
+        "ClientError": FakeClientError,
+        "ClientTimeout": lambda **kwargs: kwargs,
+        "parsedate_to_datetime": parsedate_to_datetime,
+        "datetime": FixedDatetime,
+    })
+    load_definitions("firmware.py", {
+        "GHLFirmwareError", "_manifest_version", "_last_modified",
+        "_async_firmware_file", "async_check_firmware",
+    }, ns)
+    return ns
+
+
+def modified(days):
+    return format_datetime(NOW - timedelta(days=days), usegmt=True)
+
+
+class FirmwareSourceTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.ns = firmware_namespace()
+        self.manifest = {
+            "GhlDevice": [
+                {"DeviceClass": 7, "Version": 122},
+                {"DeviceClass": 8, "Version": 753},
+                {"DeviceClass": 11, "Version": 205},
+            ],
+            "EspModule": {"Firmware": {"ESP32": {"Version": 7624}}},
+        }
+
+    def session(self, responses, manifest=None):
+        return SimpleNamespace(
+            get=Mock(return_value=Response(payload=self.manifest if manifest is None else manifest)),
+            head=Mock(side_effect=responses),
+        )
+
+    async def test_each_device_uses_its_own_paths_and_versions(self):
+        for model, folder, name, base, expected in (
+            ("profilux_4", "ProfiLux%204", "ProfiLux4", 753, "7.54"),
+            ("mitras_lx7", "Mitras%20LX7", "Mitras_LX7", 122, "1.23"),
+            ("mitras_lx8", "Mitras%20LX8", "Mitras_LX8", 205, "2.06"),
+        ):
+            with self.subTest(model=model):
+                http = self.session([Response(modified=modified(9)), Response(404), Response(404)])
+                result = await self.ns["async_check_firmware"](http, model)
+                self.assertEqual(result, (expected, (NOW - timedelta(days=9)).isoformat()))
+                self.assertEqual(http.get.call_args.args[0], self.ns["FIRMWARE_MANIFEST_URL"])
+                self.assertEqual(
+                    [call.args[0] for call in http.head.call_args_list],
+                    [f"https://api.myghl.com/firmware/GHL-Device/{folder}/{name}_V{i}.mhx"
+                     for i in range(base + 1, base + 4)],
+                )
+
+    async def test_highest_eligible_version_after_404(self):
+        http = self.session([Response(404), Response(modified=modified(7)), Response(modified=modified(8))])
+        self.assertEqual(await self.ns["async_check_firmware"](http, "profilux_4"),
+                         ("7.56", (NOW - timedelta(days=8)).isoformat()))
+
+    async def test_seven_days_exactly_eligible(self):
+        http = self.session([Response(modified=modified(7)), Response(404), Response(404)])
+        self.assertEqual((await self.ns["async_check_firmware"](http, "profilux_4"))[0], "7.54")
+
+    async def test_young_and_missing_dates_excluded_manifest_valid_without_age(self):
+        http = self.session([
+            Response(modified=modified(6.999)), Response(), Response(modified="invalid"),
+            Response(modified=modified(1)),
+        ])
+        self.assertEqual(await self.ns["async_check_firmware"](http, "profilux_4"),
+                         ("7.53", (NOW - timedelta(days=1)).isoformat()))
+        self.assertEqual(http.head.call_count, 4)
+
+    async def test_manifest_valid_without_date_or_file(self):
+        for response in (Response(), Response(404)):
+            http = self.session([Response(404), Response(404), Response(404), response])
+            self.assertEqual(await self.ns["async_check_firmware"](http, "profilux_4"), ("7.53", None))
+
+    async def test_base_plus_three_only_and_numeric_rollover(self):
+        http = self.session([Response(404), Response(404), Response(modified=modified(8))],
+                            {"GhlDevice": [{"DeviceClass": 8, "Version": 799}]})
+        self.assertEqual((await self.ns["async_check_firmware"](http, "profilux_4"))[0], "8.02")
+        self.assertTrue(http.head.call_args.args[0].endswith("_V802.mhx"))
+
+    async def test_future_timestamp_excluded(self):
+        http = self.session([Response(modified=modified(-1)), Response(404), Response(404), Response()])
+        self.assertEqual(await self.ns["async_check_firmware"](http, "profilux_4"), ("7.53", None))
+
+    async def test_http_errors_are_not_missing_versions(self):
+        for response in (Response(403), Response(429), Response(500), Response(content_type="text/html"), TimeoutError(), FakeClientError()):
+            with self.subTest(response=response):
+                http = self.session([response])
+                with self.assertRaises(self.ns["GHLFirmwareError"]):
+                    await self.ns["async_check_firmware"](http, "profilux_4")
+
+    async def test_manifest_errors_and_ambiguous_classes(self):
+        for manifest in (
+            {},
+            {"GhlDevice": [{"DeviceClass": 7, "Version": 123}]},
+            {"GhlDevice": [{"DeviceClass": 8, "Version": "753"}]},
+            {"GhlDevice": [{"DeviceClass": 8, "Version": 753}, {"DeviceClass": 8, "Version": 754}]},
+            ValueError("invalid JSON"),
+        ):
+            with self.subTest(manifest=manifest):
+                http = self.session([], manifest)
+                with self.assertRaises(self.ns["GHLFirmwareError"]):
+                    await self.ns["async_check_firmware"](http, "profilux_4")
+                http.head.assert_not_called()
+        http = self.session([])
+        http.get.return_value = Response(503)
+        with self.assertRaises(self.ns["GHLFirmwareError"]):
+            await self.ns["async_check_firmware"](http, "profilux_4")
+
+
+def coordinator_namespace():
+    ns = firmware_namespace()
+    ns["async_get_clientsession"] = lambda hass: "session"
+    ns["async_check_firmware"] = AsyncMock(return_value=("7.54", "2026-11-11T10:14:37+00:00"))
+    load_definitions("coordinator.py", {
+        "system_firmware_key", "system_serialnumber_key", "system_unixtime_key",
+        "connection_status_key", "last_update_key",
+    }, ns)
+    tree = ast.parse((COMPONENT / "coordinator.py").read_text())
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "GHLDataUpdateCoordinator")
+    methods = {"_async_update_data", "_async_check_firmware", "async_request_firmware_check"}
+    nodes = [n for n in cls.body if isinstance(n, ast.AsyncFunctionDef) and n.name in methods]
+    module = ast.fix_missing_locations(ast.Module(body=[
+        ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0), *nodes,
+    ], type_ignores=[]))
+    exec(compile(module, "coordinator.py", "exec"), ns)
+    return ns
+
+
+class FirmwareCoordinatorTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.ns = coordinator_namespace()
+        self.clock = 100.0
+        self.ns["perf_counter"] = lambda: self.clock
+        self.coordinator = SimpleNamespace(
+            entry=SimpleNamespace(options={}, entry_id="entry", title="GHL", data={
+                self.ns["CONF_DEVICE_TYPE"]: "profilux_4",
+                self.ns["CONF_DEVICE_IDENTIFIER"]: "profilux_4_123",
+            }),
+            resources=[SimpleNamespace(resource="SYSTEM", features={"FIRMWARE": True, "SERIALNUMBER": True})],
+            data=None, _firmware_next_check=0.0, _firmware_check_requested=False,
+            _firmware_latest_version=None, _firmware_last_modified=None,
+            _description_update_count=0, _curve_update_count=0,
+            _description_check_every_n_updates=999, _curve_check_every_n_updates=999,
+            _entity_is_enabled=Mock(return_value=False), async_set_updated_data=Mock(),
+        )
+        self.coordinator.api = SimpleNamespace(async_get=AsyncMock(
+            side_effect=lambda resource, feature, **kw: {"FIRMWARE": "7.53", "SERIALNUMBER": "123"}[feature]
+        ))
+        self.coordinator.hass = SimpleNamespace(data={})
+        self.coordinator._async_check_firmware = lambda: self.ns["_async_check_firmware"](self.coordinator)
+        self.coordinator.async_refresh = self.refresh
+        self.lock = asyncio.Lock()
+
+    async def refresh(self):
+        # Model HA's serialized coordinator refresh lock.
+        async with self.lock:
+            self.coordinator.data = await self.ns["_async_update_data"](self.coordinator)
+
+    def mark_loaded(self):
+        self.coordinator.hass.data = {
+            self.ns["DOMAIN"]: {"entry": {"coordinator": self.coordinator}},
+        }
+
+    async def test_first_regular_refresh_and_24_hour_interval(self):
+        await self.refresh()
+        self.assertEqual(self.coordinator.data["system_firmware"], "7.53")
+        self.assertIsNone(self.coordinator.data["system_firmware_latest"])
+        self.ns["async_check_firmware"].assert_not_awaited()
+        self.mark_loaded()
+        await self.refresh()
+        self.assertEqual(self.coordinator.data["system_firmware_latest"], "7.54")
+        self.assertEqual(self.coordinator.data["connection_status"], "ok")
+        self.assertEqual(self.coordinator._firmware_next_check, 100 + 86400)
+        self.clock += 86399
+        await self.refresh()
+        self.ns["async_check_firmware"].assert_awaited_once()
+        self.clock += 1
+        await self.refresh()
+        self.assertEqual(self.ns["async_check_firmware"].await_count, 2)
+
+    async def test_failed_checks_keep_cached_values_and_retry_after_12_hours(self):
+        self.mark_loaded()
+        await self.refresh()
+        self.clock += 86400
+        self.ns["async_check_firmware"].side_effect = self.ns["GHLFirmwareError"]("offline")
+        with self.assertLogs("ghl-regression", "WARNING"):
+            await self.refresh()
+        self.assertEqual(self.coordinator.data["system_firmware_latest"], "7.54")
+        self.assertEqual(self.coordinator.data["system_firmware_last_modified"], "2026-11-11T10:14:37+00:00")
+        self.assertEqual(self.coordinator.data["connection_status"], "ok")
+        self.assertEqual(self.coordinator._firmware_next_check, self.clock + 43200)
+        self.clock += 43199
+        await self.refresh()
+        self.assertEqual(self.ns["async_check_firmware"].await_count, 2)
+        self.clock += 1
+        self.ns["async_check_firmware"].side_effect = None
+        self.ns["async_check_firmware"].return_value = ("7.55", None)
+        await self.refresh()
+        self.assertEqual(self.coordinator.data["system_firmware_latest"], "7.55")
+        self.assertIsNone(self.coordinator.data["system_firmware_last_modified"])
+
+    async def test_manual_forces_check_after_running_refresh(self):
+        self.mark_loaded()
+        await self.refresh()
+        serial_started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def slow_query(resource, feature, **kwargs):
+            if feature == "SERIALNUMBER" and not serial_started.is_set():
+                serial_started.set()
+                await release.wait()
+            return {"SERIALNUMBER": "123", "FIRMWARE": "7.53"}[feature]
+
+        self.coordinator.api.async_get.side_effect = slow_query
+        current = asyncio.create_task(self.refresh())
+        await serial_started.wait()
+        manual = asyncio.create_task(self.ns["async_request_firmware_check"](self.coordinator))
+        await asyncio.sleep(0)
+        self.assertFalse(manual.done())
+        self.assertEqual(self.ns["async_check_firmware"].await_count, 1)
+        release.set()
+        await current
+        await manual
+        self.assertEqual(self.ns["async_check_firmware"].await_count, 2)
+        self.assertFalse(self.coordinator._firmware_check_requested)
+
+
+class FirmwareEntityTests(unittest.IsolatedAsyncioTestCase):
+    async def test_old_sensor_removed_and_update_entity_added(self):
+        ns = production_namespace()
+        load_definitions("functions.py", {"device_identifier"}, ns)
+        registry = Mock()
+        registry.async_get_entity_id.return_value = "sensor.old_firmware"
+        ns.update({"er": SimpleNamespace(async_get=lambda hass: registry), "GHLSystemFirmwareUpdate": Mock(return_value="update")})
+        load_definitions("update.py", {"async_setup_entry"}, ns)
+        entry = SimpleNamespace(entry_id="entry", data={ns["CONF_DEVICE_IDENTIFIER"]: "device"})
+        hass = SimpleNamespace(data={ns["DOMAIN"]: {"entry": {
+            "resources": [SimpleNamespace(resource="SYSTEM", features={"FIRMWARE": True})],
+            "coordinator": "coordinator",
+        }}})
+        add = Mock()
+        await ns["async_setup_entry"](hass, entry, add)
+        registry.async_get_entity_id.assert_called_once_with("sensor", ns["DOMAIN"], "device_system_firmware")
+        registry.async_remove.assert_called_once_with("sensor.old_firmware")
+        add.assert_called_once_with(["update"])
+
+    async def test_manual_button_is_created_in_read_only_mode(self):
+        ns = production_namespace()
+        ns.update({"_async_remove_obsolete_write_buttons": Mock(), "GHLFirmwareCheckButton": Mock(return_value="button")})
+        load_definitions("button.py", {"async_setup_entry"}, ns)
+        entry = SimpleNamespace(entry_id="entry", data={ns["CONF_ACCESS_MODE"]: ns["ACCESS_MODE_READ_ONLY"]})
+        hass = SimpleNamespace(data={ns["DOMAIN"]: {"entry": {
+            "resources": [SimpleNamespace(resource="SYSTEM", features={"FIRMWARE": True})],
+            "coordinator": "coordinator",
+        }}})
+        add = Mock()
+        await ns["async_setup_entry"](hass, entry, add)
+        add.assert_called_once_with(["button"])
+        ns["GHLFirmwareCheckButton"].assert_called_once_with(coordinator="coordinator", entry=entry)

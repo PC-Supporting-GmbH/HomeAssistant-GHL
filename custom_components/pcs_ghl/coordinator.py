@@ -12,11 +12,13 @@ from time import perf_counter
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .api import GHLResponseType, GHLAPI, GHLAPIError
 from .functions import device_identifier, parse_pointcount
+from .firmware import GHLFirmwareError, async_check_firmware
 from .const import (
     CONF_DEVICE_TYPE,
     CONF_KNOWN_SENSORS,
@@ -35,6 +37,8 @@ from .const import (
     CONF_UPDATE_INTERVAL_SECONDS,
     CONF_DESCRIPTION_CHECK_EVERY_N_UPDATES,
     CONF_ILLUMINATION_CURVE_CHECK_EVERY_N_UPDATES,
+    FIRMWARE_CHECK_INTERVAL,
+    FIRMWARE_CHECK_RETRY_INTERVAL,
 )
 from .discovery import GHLDiscoveredResource
 
@@ -233,6 +237,34 @@ class GHLDataUpdateCoordinator(
         self._curve_update_count = 0
         self._description_update_count = 0
         self.description_name_translations = None
+        self._firmware_next_check = 0.0
+        self._firmware_check_requested = False
+        self._firmware_latest_version = None
+        self._firmware_last_modified = None
+
+    async def async_request_firmware_check(self) -> None:
+        """Force an online check in the next serialized coordinator refresh."""
+        self._firmware_check_requested = True
+        await self.async_refresh()
+
+    async def _async_check_firmware(self) -> None:
+        """Check online versions without affecting local device availability."""
+        try:
+            version, last_modified = await async_check_firmware(
+                async_get_clientsession(self.hass),
+                self.entry.data[CONF_DEVICE_TYPE],
+            )
+        except GHLFirmwareError as err:
+            self._firmware_next_check = (
+                perf_counter() + FIRMWARE_CHECK_RETRY_INTERVAL.total_seconds()
+            )
+            _LOGGER.warning("GHL firmware check for %s failed: %s", self.entry.title, err)
+        else:
+            self._firmware_latest_version = version
+            self._firmware_last_modified = last_modified
+            self._firmware_next_check = (
+                perf_counter() + FIRMWARE_CHECK_INTERVAL.total_seconds()
+            )
 
     @property
     def description_updates_remaining(self) -> int:
@@ -417,6 +449,16 @@ class GHLDataUpdateCoordinator(
         """Fetch all GHL sensor values."""
 
         update_started = perf_counter()
+
+        firmware_supported = any(
+            resource.resource == "SYSTEM"
+            and resource.features.get("FIRMWARE", False)
+            for resource in self.resources
+        )
+        force_firmware_check = False
+        if firmware_supported:
+            force_firmware_check = self._firmware_check_requested
+            self._firmware_check_requested = False
 
         sensor_types = self.entry.options.get(
             CONF_SENSOR_TYPES,
@@ -1136,10 +1178,6 @@ class GHLDataUpdateCoordinator(
                 continue
 
             if resource.resource == "SYSTEM":
-                firmware_unique_id = (
-                    f"{device_identifier(self.entry)}_system_firmware"
-                )
-
                 serialnumber_unique_id = (
                     f"{device_identifier(self.entry)}_system_serialnumber"
                 )
@@ -1152,13 +1190,7 @@ class GHLDataUpdateCoordinator(
                     f"{device_identifier(self.entry)}_system_unixtime_absolute"
                 )
 
-                if (
-                    resource.features.get("FIRMWARE", False)
-                    and self._entity_is_enabled(
-                        "sensor",
-                        firmware_unique_id,
-                    )
-                ):
+                if resource.features.get("FIRMWARE", False):
                     try:
                         firmware = await self.api.async_get(
                             "SYSTEM",
@@ -1240,6 +1272,15 @@ class GHLDataUpdateCoordinator(
             if self._curve_update_count >= self._curve_check_every_n_updates:
                 self._curve_update_count = 0
                 update_errors.extend(await self._async_check_illumination_curves())
+
+            if firmware_supported and (
+                force_firmware_check or perf_counter() >= self._firmware_next_check
+            ):
+                await self._async_check_firmware()
+
+        if firmware_supported:
+            data["system_firmware_latest"] = self._firmware_latest_version
+            data["system_firmware_last_modified"] = self._firmware_last_modified
 
         if update_errors:
             _LOGGER.warning(
