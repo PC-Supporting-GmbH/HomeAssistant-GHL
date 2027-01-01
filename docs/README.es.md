@@ -135,6 +135,9 @@ https://www.aquariumcomputer.com/software/ghl-api/
 
 Al añadir la integración a Home Assistant, introduce los datos de red de tu dispositivo GHL y selecciona el modo de acceso a la API deseado.
 
+> [!NOTE]
+> El nombre del dispositivo se antepone al nombre de las entidades. Por ejemplo, si el dispositivo se llama «Acuario», un sensor de temperatura se muestra como «Acuario Temperatura». Deja el nombre del dispositivo vacío durante la configuración para que se muestre simplemente como «Temperatura».
+
 La integración se conecta al dispositivo y detecta los recursos GHL compatibles.
 
 Como la API de GHL no proporciona el tipo de los sensores conectados, la integración te pedirá que asignes el tipo adecuado a los sensores detectados durante la configuración inicial.
