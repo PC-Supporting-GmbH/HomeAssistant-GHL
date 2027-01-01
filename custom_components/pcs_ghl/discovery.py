@@ -1336,7 +1336,7 @@ async def async_discover_resources(
 
         resource="SYSTEM",
 
-        feature="FIRMWARE",
+        feature="SERIALNUMBER",
 
     )
 
@@ -1344,7 +1344,7 @@ async def async_discover_resources(
 
     for resource in system_resources:
 
-        resource.features["SERIALNUMBER"] = (
+        resource.features["FIRMWARE"] = (
 
             await _async_get_single_feature_available(
 
@@ -1352,7 +1352,7 @@ async def async_discover_resources(
 
                 resource="SYSTEM",
 
-                feature="SERIALNUMBER",
+                feature="FIRMWARE",
 
             )
 

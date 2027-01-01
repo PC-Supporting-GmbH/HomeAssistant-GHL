@@ -291,6 +291,7 @@ async def async_setup_entry(
                     )
                 )
 
+            if resource.features.get("SERIALNUMBER", False):
                 entities.append(
                     GHLConnectionStatusSensor(
                         coordinator=coordinator,
@@ -298,7 +299,6 @@ async def async_setup_entry(
                     )
                 )
 
-            if resource.features.get("SERIALNUMBER", False):
                 entities.append(
                     GHLSystemSerialNumberSensor(
                         coordinator=coordinator,
