@@ -228,7 +228,7 @@ jobs:
               raise SystemExit("Patch notes require an earlier published release in the same release series")
 
           body = previous["body"].replace("\r\n", "\n")
-          fixes_heading = re.search(r"^###\s+Fixes(?: and minor improvements)?(?:\s+in\s+[^\n:]+)?\s*:?[ \t]*$", body, re.MULTILINE)
+          fixes_heading = re.search(r"^ {0,3}###[ \t]+Fixes\b[^\n]*$", body, re.MULTILINE | re.IGNORECASE)
           if fixes_heading is None:
               raise SystemExit("Previous release has no recognizable Fixes heading; notes were not overwritten")
           highlights = body[:fixes_heading.start()].rstrip()
